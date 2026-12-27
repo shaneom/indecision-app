@@ -5,51 +5,82 @@ import Header from './Header';
 import Action from './Action';
 import OptionModal from './OptionModal';
 
+const MAX_OPTIONS = 100;
+const MAX_OPTION_LENGTH = 200;
+
+const isValidOptions = value =>
+    Array.isArray(value) &&
+    value.length <= MAX_OPTIONS &&
+    value.every(
+        option =>
+            typeof option === 'string' &&
+            option.trim().length > 0 &&
+            option.length <= MAX_OPTION_LENGTH
+    );
+
 class IndecisionApp extends React.Component {
     state = {
         options: [],
         selectedOption: undefined
     };
+
     componentDidMount() {
         try {
             const json = localStorage.getItem('options');
-            const options = JSON.parse(json);
+            if (json === null) return;
 
-            if (options) {
+            const options = JSON.parse(json);
+            if (isValidOptions(options)) {
                 this.setState(() => ({ options }));
+            } else {
+                localStorage.removeItem('options');
             }
-        } catch (e) {}
+        } catch (e) {
+            // Ignore unavailable or malformed browser storage.
+            try {
+                localStorage.removeItem('options');
+            } catch (storageError) {}
+        }
     }
 
     handleDeleteOptions = () => {
-        this.setState(() => ({ options: [] }));
+        this.setState(() => ({ options: [], selectedOption: undefined }));
     };
 
     handleDeleteOption = optionToRemove => {
         this.setState(prevState => ({
-            options: prevState.options.filter(
-                option => optionToRemove !== option
-            )
+            options: prevState.options.filter(option => optionToRemove !== option),
+            selectedOption:
+                prevState.selectedOption === optionToRemove
+                    ? undefined
+                    : prevState.selectedOption
         }));
     };
 
     handlePick = () => {
+        if (this.state.options.length === 0) return;
         const randomNum = Math.floor(Math.random() * this.state.options.length);
         const option = this.state.options[randomNum];
-        this.setState(() => ({
-            selectedOption: option
-        }));
+        this.setState(() => ({ selectedOption: option }));
     };
 
     handleAddOption = option => {
-        if (!option) {
+        if (typeof option !== 'string' || !option.trim()) {
             return 'Enter valid value to add item.';
-        } else if (this.state.options.indexOf(option) > -1) {
+        }
+        const normalizedOption = option.trim();
+        if (normalizedOption.length > MAX_OPTION_LENGTH) {
+            return 'Options must be 200 characters or fewer.';
+        }
+        if (this.state.options.length >= MAX_OPTIONS) {
+            return 'You can add up to 100 options.';
+        }
+        if (this.state.options.indexOf(normalizedOption) > -1) {
             return 'This option already exists.';
         }
 
         this.setState(prevState => ({
-            options: prevState.options.concat([option])
+            options: prevState.options.concat([normalizedOption])
         }));
     };
 
@@ -58,14 +89,13 @@ class IndecisionApp extends React.Component {
     };
 
     componentDidUpdate(prevProps, prevState) {
-        if (prevState.options.length !== this.state.options.length) {
-            const json = JSON.stringify(this.state.options);
-            localStorage.setItem('options', json);
+        if (prevState.options !== this.state.options) {
+            try {
+                localStorage.setItem('options', JSON.stringify(this.state.options));
+            } catch (e) {
+                // The app remains usable when storage is disabled or full.
+            }
         }
-    }
-
-    componentWillUnmount() {
-        console.log('Component will unmount');
     }
 
     render() {
